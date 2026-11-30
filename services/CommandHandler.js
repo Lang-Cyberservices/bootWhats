@@ -6,6 +6,7 @@ const { MessageMedia } = require('whatsapp-web.js');
 const { prisma } = require('./database');
 const FolhasSync = require('./FolhasSync');
 const MediaDownloader = require('./MediaDownloader');
+const megaSena = require('./megaSena');
 const { saveEvidence } = require('./mediaUtils');
 const { withMediaTimeout } = require('./mediaHealth');
 const os = require('node:os');
@@ -380,6 +381,10 @@ class CommandHandler {
 
         if (command === '/sorteio') {
             return this.handleSorteio(msg, chat);
+        }
+
+        if (command === '/sena' || command === '/mega' || command === '/megasena' || command === '/mega-sena') {
+            return this.handleSena(msg, args);
         }
 
         if (command === '/filme') {
@@ -2380,6 +2385,16 @@ _versão: 3.1.0_`;
             console.error('Erro no /sorteio:', err);
             await this.safeReply(msg, '❌ O destino se recusou a escolher alguém agora. Tente novamente.');
         }
+    }
+
+    async handleSena(msg, args) {
+        const parsed = megaSena.parseArgs(args);
+        if (parsed.error) {
+            await msg.reply(parsed.error);
+            return;
+        }
+
+        await msg.reply(megaSena.buildMessage(parsed));
     }
 
     async handleSticker(msg, chat) {

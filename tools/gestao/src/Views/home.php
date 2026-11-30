@@ -799,6 +799,29 @@
             </button>
 
             <button class="cmd" type="button">
+                <span class="name">🍀 /sena · /mega · /megasena</span>
+                <span class="desc">Gera palpites para a Mega-Sena.</span>
+                <span class="more">[ + detalhes ]</span>
+                <div class="cmd-details" hidden>
+                    <h3>Uso</h3>
+                    <ul>
+                        <li><code>/sena</code> — um jogo de 6 dezenas.</li>
+                        <li><code>/sena 5</code> — 5 jogos de 6 dezenas (máximo 13 jogos).</li>
+                        <li><code>/sena 3 10</code> ou <code>/sena 3x10</code> — 3 jogos de 10 dezenas (de 6 a 20 dezenas por jogo).</li>
+                    </ul>
+                    <h3>Detalhes</h3>
+                    <p>Cada jogo tem dezenas diferentes de 01 a 60, em ordem crescente, e nenhum jogo se repete. Embaixo vem a chance real de acertar a sena somando todos os jogos gerados — com mais dezenas, também quantas apostas simples cada jogo equivale.</p>
+                    <p>Também responde a <code>/mega-sena</code>. Pedidos acima do limite são ajustados para o máximo.</p>
+                    <h3>Exemplos</h3>
+                    <div class="examples">
+                        <div class="ex"><div class="in">/sena</div><div class="out">🍀 04 · 11 · 23 · 37 · 45 · 58 — chance de 1 em 50.063.860</div></div>
+                        <div class="ex"><div class="in">/mega 13</div><div class="out">🍀 13 jogos — chance de 1 em 3.851.066</div></div>
+                        <div class="ex"><div class="in">/sena 1 20</div><div class="out">🍀 um jogo de 20 dezenas — chance de 1 em 1.292</div></div>
+                    </div>
+                </div>
+            </button>
+
+            <button class="cmd" type="button">
                 <span class="name">ℹ️ /sobre</span>
                 <span class="desc">Sobre o bot e quem desenvolveu.</span>
                 <span class="more">[ + detalhes ]</span>
