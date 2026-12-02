@@ -7,6 +7,7 @@ const { prisma } = require('./database');
 const FolhasSync = require('./FolhasSync');
 const MediaDownloader = require('./MediaDownloader');
 const megaSena = require('./megaSena');
+const { buildSoundSticker, uploadStickerAudio, decryptStickerAudio, probeSummary } = require('./soundSticker');
 const { saveEvidence } = require('./mediaUtils');
 const { withMediaTimeout } = require('./mediaHealth');
 const os = require('node:os');
@@ -331,6 +332,10 @@ class CommandHandler {
 
         if (command === '/sticker') {
             return this.handleSticker(msg, chat);
+        }
+
+        if (command === '/stickerinfo') {
+            return this.handleStickerInfo(msg, chatId);
         }
 
         if (command === '/piada') {
@@ -2420,6 +2425,12 @@ _versão: 3.1.0_`;
             let stickerMedia = media;
             const mime = (media.mimetype || '').toLowerCase();
 
+            // Vídeo com som vira figurinha com som; sem som audível, ou se qualquer
+            // etapa falhar, segue o caminho de sempre (figurinha animada muda).
+            if (mime.startsWith('video/') && await this.trySendSoundSticker(chat, media)) {
+                return;
+            }
+
             // Para imagens, normaliza para WEBP 512x512 (padrão de sticker)
             if (mime.startsWith('image/')) {
                 const inputBuffer = this.decodeMediaBuffer(media);
@@ -2458,6 +2469,127 @@ _versão: 3.1.0_`;
             console.error('Erro ao gerar sticker:', err);
             await msg.reply('❌ Não consegui gerar a figurinha com essa mídia.');
         }
+    }
+
+    async trySendSoundSticker(chat, media) {
+        const videoBuffer = this.decodeMediaBuffer(media);
+        if (!videoBuffer || !this.client?.pupPage) return false;
+
+        try {
+            const built = await buildSoundSticker(videoBuffer, { name: 'BootWhats', author: 'DevTeam' });
+            if (!built) return false;
+
+            const stickerAudio = await uploadStickerAudio(this.client, built);
+            // Sem stickerName/stickerAuthor: o EXIF (com o sound-sha256) já vem
+            // pronto e a lib o sobrescreveria. O `extra` é espalhado na mensagem.
+            await chat.sendMessage(
+                new MessageMedia('image/webp', built.webpBuffer.toString('base64'), 'sticker.webp'),
+                { sendMediaAsSticker: true, extra: { stickerAudio } }
+            );
+            return true;
+        } catch (err) {
+            console.warn('Figurinha com som falhou, enviando muda:', err?.message || err);
+            return false;
+        }
+    }
+
+    // Comando oculto de descoberta, só no grupo de desenvolvimento: mostra como uma
+    // figurinha citada chega no WhatsApp Web (campos de rawData) e guarda o arquivo
+    // em storage/sticker-probe/ para inspecionar com ffprobe. Existe para descobrir o
+    // formato das figurinhas com som antes de tentar gerá-las no /sticker.
+    async handleStickerInfo(msg, chatId) {
+        const devGroupId = process.env.DEV_GROUP_ID;
+        if (!devGroupId || chatId !== devGroupId) {
+            await msg.reply('🤫 Esse comando não existe por aqui.');
+            return;
+        }
+
+        if (!msg.hasQuotedMsg) {
+            await msg.reply('Responda uma figurinha com */stickerinfo*.');
+            return;
+        }
+
+        const quotedMsg = await msg.getQuotedMessage();
+        const raw = quotedMsg?.rawData || {};
+        const FIXED_KEYS = ['type', 'mimetype', 'size', 'duration', 'isAnimated', 'isAvatar', 'width', 'height', 'filehash', 'mediaKey'];
+        const INTERESTING = /audio|sound|lottie|sticker|anim|media|mime/i;
+
+        const summarize = (value) => {
+            if (value === null || value === undefined) return value;
+            if (typeof value === 'string') return value.length > 120 ? `${value.slice(0, 120)}… (${value.length})` : value;
+            if (typeof value === 'object') {
+                try {
+                    const json = JSON.stringify(value);
+                    return json.length > 200 ? `${json.slice(0, 200)}… (${json.length})` : value;
+                } catch (_) {
+                    return '[objeto]';
+                }
+            }
+            return value;
+        };
+
+        const fields = {};
+        for (const key of Object.keys(raw)) {
+            if (key === 'stickerAudio') {
+                fields[key] = raw[key];
+            } else if (FIXED_KEYS.includes(key) || INTERESTING.test(key)) {
+                fields[key] = summarize(raw[key]);
+            }
+        }
+
+        const rootDir = path.join(__dirname, '..');
+        const probeDir = path.join(rootDir, 'storage', 'sticker-probe');
+        const fileId = String(quotedMsg.id?.id || quotedMsg.id?._serialized || Date.now()).replace(/[^a-z0-9_-]/gi, '_');
+        const report = [];
+
+        if (quotedMsg?.hasMedia) {
+            try {
+                const media = await withMediaTimeout(quotedMsg.downloadMedia(), 'stickerinfo.download');
+                const buffer = this.decodeMediaBuffer(media);
+                if (buffer) {
+                    const ext = String(media.mimetype || 'bin').split(';')[0].split('/').pop().replace(/[^a-z0-9]/gi, '') || 'bin';
+                    await fs.mkdir(probeDir, { recursive: true });
+                    const savedPath = path.join(probeDir, `${fileId}.${ext}`);
+                    await fs.writeFile(savedPath, buffer);
+                    report.push(`arquivo: ${path.relative(rootDir, savedPath)} (${media.mimetype}, ${buffer.length} bytes)`);
+                    // ffprobe não lê WebP animado; para vídeo mostra codec e curva de cor (HDR).
+                    if (ext !== 'webp') report.push(`ffprobe: ${await probeSummary(savedPath)}`);
+                } else {
+                    report.push('arquivo: não salvo (download vazio)');
+                }
+            } catch (err) {
+                report.push(`arquivo: não salvo (${err?.message || err})`);
+            }
+        }
+
+        if (raw.stickerAudio?.mediaKey) {
+            try {
+                const { plain, checks } = await decryptStickerAudio(raw.stickerAudio);
+                report.push(`áudio: ${JSON.stringify(checks)}`);
+                if (plain) {
+                    await fs.mkdir(probeDir, { recursive: true });
+                    const audioPath = path.join(probeDir, `${fileId}.audio`);
+                    await fs.writeFile(audioPath, plain);
+                    report.push(`áudio salvo: ${path.relative(rootDir, audioPath)}`);
+                    report.push(`ffprobe áudio: ${await probeSummary(audioPath)}`);
+                }
+            } catch (err) {
+                report.push(`áudio: falhou (${err?.message || err})`);
+            }
+        }
+
+        const lines = [
+            '🔬 *stickerinfo*',
+            `hasMedia: ${Boolean(quotedMsg?.hasMedia)}`,
+            '```',
+            JSON.stringify(fields, null, 2),
+            '```',
+            ...report
+        ];
+
+        console.log('[stickerinfo]', JSON.stringify({ fields, keys: Object.keys(raw), report }));
+        // Sem prévia: o stickerAudio traz uma URL do mmg.whatsapp.net.
+        await msg.reply(lines.join('\n'), undefined, { linkPreview: false });
     }
 
     async handlePiada(msg, _chat) {

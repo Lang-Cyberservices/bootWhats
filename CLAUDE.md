@@ -152,6 +152,7 @@ behavior) without a redeploy.
 | `ProxyPool.js` | Only access to the `proxies` table: picks 10 candidates, records success/fail, auto-deactivates |
 | `MediaDownloader.js` | `/video` and `/musica` — runs `yt-dlp` through the proxy pool (parallel probe, then download) |
 | `mediaUtils.js` | Saves deleted media as evidence files |
+| `soundSticker.js` | `/sticker` on a video with sound — ffmpeg renders the WebP + AAC audio, uploads the audio through WA Web, sends `stickerAudio` (see below) |
 | `mediaHealth.js` | Timeout for media download/send; counts consecutive timeouts and fires the reconnect |
 | `messageUtils.js` | Extracts consistent sender IDs from messages |
 | `games/forca.js` | `/forca` — hangman, free-for-all, static images from `storage/forca/` |
@@ -233,6 +234,28 @@ socket stays `CONNECTED`. `services/mediaHealth.js` covers it — `withMediaTime
 page (uptime, socket state, heap). The root cause is still unknown; those rows are the evidence.
 The wrapper swallows the late rejection of the original promise on purpose — otherwise it would hit
 the global `unhandledRejection` handler and kill the process.
+
+**Sound stickers (`/sticker` on a video)**
+A sound sticker is an ordinary animated WebP sticker plus a *separate* encrypted audio attachment:
+the message carries `stickerAudio` (`directPath`, `mediaKey`, `filehash`, `encFilehash`, `size`,
+`mimetype`, `duration`), which WA Web turns into the `audioMessage` of the `StickerMessage`
+(`WAWebStickersGenerateStickerMessageProto`). The WebP holds no audio; the phone only writes a
+`sound-sha256` into its EXIF. whatsapp-web.js knows none of this, but it spreads `options.extra` into
+the outgoing message, so `soundSticker.js` uploads the audio itself (`encryptAndUpload`, `type:
+'audio'`, a 32-byte base64 `mediaKey`) and sends `{ sendMediaAsSticker: true, extra: { stickerAudio } }`
+— no patch to the lib. The audio must be Opus in OGG (`audio/ogg; codecs=opus`, 48 kHz mono, ~32 kbps,
+what the phone produces): AAC in `audio/mp4` passes WA's validator but the phone shows the sound icon
+and then "não foi possível reproduzir". It renders the WebP and the EXIF itself too, so it passes no
+`stickerName`/`stickerAuthor` (the lib would overwrite that EXIF); the EXIF chunk is appended to the
+RIFF by hand because `node-webpmux` clears the VP8X alpha flag when re-saving an animated WebP (the
+transparent padding turned black). Before sending it asks WA's own
+validator (`WAWebSoundStickerUtils.isCompleteStickerAudio`) and checks the
+`sound_stickers_consumption_enabled` AB prop; any failure, a missing `ffmpeg`/`ffprobe`, or an audio
+track that is silence (`volumedetect` max below −50 dB) falls back to the plain silent sticker. The
+hidden `/stickerinfo` (only `DEV_GROUP_ID`) dumps a quoted sticker's `rawData` — including the full
+`stickerAudio` — saves the file to `storage/sticker-probe/`, runs `ffprobe` on non-WebP media, and
+downloads + decrypts the `stickerAudio` attachment (HKDF "WhatsApp Audio Keys", AES-256-CBC, 10-byte
+HMAC) checking both hashes, so a broken upload is told apart from a playback problem.
 
 **Media sending compatibility**
 Sending images broke when WhatsApp Web changed its internal media format: `MediaData` carries a

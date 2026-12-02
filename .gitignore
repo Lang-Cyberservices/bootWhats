@@ -16,3 +16,4 @@ package-lock.json
 /spec
 /storage/spool
 /storage/eval
+/storage/sticker-probe
