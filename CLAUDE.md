@@ -142,6 +142,7 @@ behavior) without a redeploy.
 | `analyzer/VisionClient.js` | Google Vision SafeSearch over REST; throws on every failure |
 | `AuditLogger.js` | Writes structured events to the `logs` table via Prisma |
 | `ErrorLogger.js` | Persists fatal/unexpected errors to `error_logs`; never throws itself |
+| `BotStatus.js` | Connection state + heartbeat in `bot_status`, history in `bot_connection_events`, polls `bot_commands`; never throws |
 | `OracleService.js` | Weekly horoscope-like predictions via Gemini API; cached per phone+week in `oracle_predictions` |
 | `StatsCounter.js` | Buffers message/command counts in memory, flushes to `message_stats` and `message_stats_buckets` periodically |
 | `DiceRoller.js` | Parses dice notation (e.g. `2d6+3`) from messages |
@@ -225,7 +226,7 @@ serialized through a single `reconnectPromise`, because the watchdog and the `di
 can fire together and used to open a second Chromium. `SIGINT`/`SIGTERM`/`exit` handlers tear the
 browser down so `pm2 restart` doesn't leave one orphaned.
 
-The watchdog only checks `getState()`, which misses one failure mode: WhatsApp Web's media pipeline
+The watchdog (every `WATCHDOG_INTERVAL_MS`, default 3 min) only checks `getState()`, which misses one failure mode: WhatsApp Web's media pipeline
 stalls inside the page (downloads and uploads never resolve) while text keeps working and the
 socket stays `CONNECTED`. `services/mediaHealth.js` covers it — `withMediaTimeout` caps every
 `downloadMedia()` and every media `client.sendMessage` at `MEDIA_OP_TIMEOUT_MS` (instead of the
@@ -256,6 +257,31 @@ To inspect a live bot without restarting it: Chromium listens on a random local 
 `browser.disconnect()` reads the page without touching it. Each exposed function carries
 `lastSeq` (calls) and `callbacks` (pending in node) on the page side, which is how the incident
 above was told apart from a hang.
+
+**Connection status and pairing from the panel**
+The bot and the `tools/gestao` panel talk only through MariaDB here too. `services/BotStatus.js`
+keeps one row per process in `bot_status` (`process` = `bot` | `analyzer`): `state`
+(`starting|qr|authenticated|ready|reconnecting|disconnected|logout|stopped`), `waState`, the
+current `qr` string, timestamps and `reconnects` since boot. It is upserted on every state change
+and every `BOT_STATUS_HEARTBEAT_MS` (15 s); `lastMessageAt` is kept in memory and only goes out with
+the heartbeat. The panel treats a heartbeat older than 60 s as `offline` (`Gestao\BotHealth`) — the
+stored state is stale then, so a dead process is told apart from a disconnected one. Every
+lifecycle hook in `index.js` (`qr`, `authenticated`, `ready`, `disconnected`, `auth_failure`,
+`change_state`, ready timeout, media stall, exhausted retries) also writes a row to
+`bot_connection_events`, and `triggerClientReconnect(source)` records *why* it reconnected. Events
+older than 30 days are pruned at boot. The analyzer writes only a heartbeat row.
+
+`GET /status` (public route of the panel, `StatusController`) is the JSON for other systems:
+HTTP 200 when the bot is `ready` and alive, 503 otherwise, so uptime monitors need no parsing.
+Without a token it returns only `ok`/`state`/`heartbeatAgeSec`; with `STATUS_API_KEY`
+(`Authorization: Bearer`, `X-Api-Key` or `?key=`) it adds bot details, the analyzer, queue stats,
+unresolved errors, version and the last 10 events. A wrong token is 401. The QR never leaves
+through `/status`. `?route=connection` (admin) draws the QR in the browser
+(`qrcode-generator` from cdnjs) and polls `?route=connection&format=json` every 3 s; it also lists
+the last 50 events and has a "Reconectar" button. That button inserts a `reconnect` row into
+`bot_commands`; the bot polls every 5 s, claims it with a conditional update and runs
+`triggerClientReconnect('painel')`. A request older than 5 min when picked up (bot was down) is
+marked `failed` instead of run, and `running` rows left by a crash are failed at boot.
 
 **Sound stickers (`/sticker` on a video)**
 A sound sticker is an ordinary animated WebP sticker plus a *separate* encrypted audio attachment:
@@ -419,6 +445,8 @@ See `.env_example` for all options. Critical ones:
 - `IMAGE_ANALYSIS_MODE` — `queue` (default) or `inline` to analyze inside the bot process
 - `MEDIA_SPOOL_DIR` — where the bot parks downloaded media until the worker consumes it
 - `GOOGLE_VISION_API_KEY` — SafeSearch second opinion; without it nothing above the gate is decided
+- `STATUS_API_KEY` — unlocks the detailed `/status` JSON of the panel; empty = public mode only
+- `WATCHDOG_INTERVAL_MS` — how often the watchdog checks `getState()` (default 3 min, was a fixed 10)
 
 ## Node version
 

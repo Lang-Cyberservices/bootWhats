@@ -523,3 +523,52 @@ model AgeGuess {
   @@index([createdAt])
   @@map("age_guesses")
 }
+
+// Estado da conexão de cada processo (`bot` | `analyzer`), lido pelo painel (/status e
+// ?route=connection). Uma linha por processo, atualizada por services/BotStatus.js.
+// `qr` só existe enquanto o WhatsApp espera pareamento e nunca sai no /status público.
+model BotStatus {
+  process              String    @id @db.VarChar(32)
+  state                String    @db.VarChar(32)
+  waState              String?   @db.VarChar(32)
+  qr                   String?   @db.Text
+  qrAt                 DateTime?
+  startedAt            DateTime?
+  readyAt              DateTime?
+  lastHeartbeatAt      DateTime?
+  lastMessageAt        DateTime?
+  lastDisconnectAt     DateTime?
+  lastDisconnectReason String?   @db.VarChar(191)
+  reconnects           Int       @default(0)
+  wwebVersion          String?   @db.VarChar(64)
+  pid                  Int?
+  updatedAt            DateTime  @updatedAt
+
+  @@map("bot_status")
+}
+
+// Histórico de conexão do bot (qr, ready, disconnected, reconexões e a origem de cada uma).
+// Podado para 30 dias no boot.
+model BotConnectionEvent {
+  id        Int      @id @default(autoincrement())
+  event     String   @db.VarChar(32)
+  detail    String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("bot_connection_events")
+}
+
+// Pedidos do painel para o bot (hoje só `reconnect`), consumidos por polling.
+model BotCommand {
+  id          Int       @id @default(autoincrement())
+  command     String    @db.VarChar(32)
+  requestedBy String?   @db.VarChar(32)
+  status      String    @default("pending") @db.VarChar(16)
+  result      String?   @db.Text
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([status, createdAt])
+  @@map("bot_commands")
+}

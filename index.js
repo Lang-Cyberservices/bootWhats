@@ -26,6 +26,7 @@ const LetrecoGame = require('./services/games/letreco');
 const PokemonGame = require('./services/games/pokemon');
 const BlockedCommands = require('./services/BlockedCommands');
 const VersionAnnouncer = require('./services/VersionAnnouncer');
+const BotStatus = require('./services/BotStatus');
 
 const isDev = (process.env.APP_ENV || '').toLowerCase() === 'development';
 const devGroupId = (process.env.DEV_GROUP_ID || '').trim();
@@ -54,6 +55,7 @@ const errorLogger = new ErrorLogger();
 const oracleService = new OracleService(auditLogger, errorLogger);
 const dioService = new DioService(auditLogger, errorLogger);
 const versionAnnouncer = new VersionAnnouncer(auditLogger);
+const botStatus = new BotStatus({ process: 'bot' });
 const diceRoller = new DiceRoller();
 
 onWwebjsCallbackError((err, callbackName) => {
@@ -73,7 +75,7 @@ let statsCounter;
 const llamaResponder = new LlamaResponder({ auditLogger });
 
 const MAX_INIT_ATTEMPTS = 10;
-const WATCHDOG_INTERVAL_MS = 10 * 60_000;
+const WATCHDOG_INTERVAL_MS = Number(process.env.WATCHDOG_INTERVAL_MS) || 3 * 60_000;
 const DESTROY_TIMEOUT_MS = Number(process.env.CLIENT_DESTROY_TIMEOUT_MS) || 30_000;
 const READY_TIMEOUT_MS = Number(process.env.CLIENT_READY_TIMEOUT_MS) || 10 * 60_000;
 let watchdogTimer = null;
@@ -86,6 +88,8 @@ let waitingReadySince = null;
 let readyTimer = null;
 // QR na tela / sessão encerrada: a espera é por um humano, não um travamento.
 let awaitingAuth = false;
+// Os QRs se renovam a cada ~20 s; só o primeiro de cada rodada vira evento.
+let qrEventLogged = false;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -162,21 +166,27 @@ async function initializeWithRetry() {
         process: 'bot',
         context: 'startClientWithRetry.exhausted'
     });
+    botStatus.update({ state: 'disconnected' });
+    botStatus.event('init_exhausted', `${MAX_INIT_ATTEMPTS} tentativas esgotadas`);
     return false;
 }
 
 // O watchdog e o evento 'disconnected' podem disparar juntos. Sem esta trava,
 // duas reconexões simultâneas abriam dois Chromium.
-function triggerClientReconnect() {
+// `source` só alimenta o histórico de conexão do painel.
+function triggerClientReconnect(source = 'desconhecida') {
     if (reconnectPromise) {
         console.log('⏳ Reconexão já em andamento — ignorando pedido duplicado.');
         return reconnectPromise;
     }
 
+    qrEventLogged = false;
+    botStatus.update({ state: 'reconnecting', reconnects: (botStatus.row.reconnects || 0) + 1 });
+    botStatus.event('reconnecting', `origem: ${source}`);
     reconnectPromise = (async () => {
         isClientReady = false;
         await destroyClient();
-        await startClientWithRetry();
+        return startClientWithRetry();
     })().finally(() => {
         reconnectPromise = null;
     });
@@ -214,7 +224,8 @@ async function reconnectIfReadyOverdue(source) {
         { process: 'bot', context: 'client.ready_timeout' }
     );
     waitingReadySince = null;
-    await triggerClientReconnect();
+    botStatus.event('ready_timeout', `sem ready há ${minutes} min (${source})`);
+    await triggerClientReconnect('ready_timeout');
 }
 
 async function checkClientHealth() {
@@ -229,13 +240,14 @@ async function checkClientHealth() {
                 setTimeout(() => reject(new Error('watchdog-timeout')), 30_000)
             )
         ]);
+        botStatus.update({ waState: state || null });
         if (state !== 'CONNECTED') {
             console.warn(`⚠️ Watchdog: estado "${state}" inesperado. Reconectando...`);
-            await triggerClientReconnect();
+            await triggerClientReconnect(`watchdog: estado ${state}`);
         }
     } catch (err) {
         console.warn('⚠️ Watchdog: cliente sem resposta —', err.message, '— Reconectando...');
-        await triggerClientReconnect();
+        await triggerClientReconnect(`watchdog: ${err.message}`);
     }
 }
 
@@ -291,6 +303,15 @@ async function init() {
         verdictDispatcher = new VerdictDispatcher({ client, auditLogger, mediaIngest });
         console.log('🖼️ Análise de imagens delegada ao worker (fila no banco).');
     }
+
+    botStatus.update({ state: 'starting', startedAt: new Date() });
+    botStatus.event('boot', `pid ${process.pid}`);
+    botStatus.pruneEvents();
+    botStatus.onCommand('reconnect', async () => {
+        const ok = await triggerClientReconnect('painel');
+        return ok === false ? 'reconexão falhou (tentativas esgotadas)' : 'reconexão concluída';
+    });
+    botStatus.start({ pollCommands: true });
 
     // Antes do primeiro `ready`, para cobrir também um boot que nunca fica pronto.
     startWatchdog();
@@ -357,7 +378,8 @@ onMediaStall(async ({ label, threshold, timeoutMs }) => {
         new Error(`Pipeline de mídia travado: ${threshold} timeouts de ${timeoutMs}ms (último: ${label}) | ${JSON.stringify(diagnostics)}`),
         { process: 'bot', context: 'media.stalled' }
     );
-    await triggerClientReconnect();
+    botStatus.event('media_stalled', `${threshold} timeouts de ${timeoutMs}ms (último: ${label})`);
+    await triggerClientReconnect('mídia travada');
 });
 
 // Retrato da página no momento do travamento, para achar a causa depois no
@@ -414,6 +436,18 @@ startIngestServer();
 client.on('qr', (qr) => {
     awaitingAuth = true;
     qrcode.generate(qr, {small: true});
+    // O painel (?route=connection) desenha o QR a partir daqui.
+    botStatus.update({ state: 'qr', qr, qrAt: new Date() });
+    if (!qrEventLogged) {
+        qrEventLogged = true;
+        botStatus.event('qr', 'aguardando pareamento');
+    }
+});
+
+client.on('authenticated', () => {
+    qrEventLogged = false;
+    botStatus.update({ state: 'authenticated', qr: null, qrAt: null });
+    botStatus.event('authenticated');
 });
 
 client.on('ready',  async() => {
@@ -424,8 +458,12 @@ client.on('ready',  async() => {
     clearTimeout(readyTimer);
     readyTimer = null;
     console.log('🚀 Monitor de grupos ATIVADO!');
+    botStatus.update({ state: 'ready', readyAt: new Date(), qr: null, qrAt: null, waState: 'CONNECTED' });
+    botStatus.event('ready');
     try {
-        console.log('📱 Versão do WhatsApp Web carregada:', await client.getWWebVersion());
+        const wwebVersion = await client.getWWebVersion();
+        console.log('📱 Versão do WhatsApp Web carregada:', wwebVersion);
+        botStatus.update({ wwebVersion });
     } catch (_) {}
     startWatchdog();
     verdictDispatcher?.start();
@@ -466,6 +504,12 @@ client.on('ready',  async() => {
 client.on('disconnected', async (reason) => {
     console.warn(`⚠️ WhatsApp desconectado. Motivo: ${reason}`);
     isClientReady = false;
+    botStatus.update({
+        state: reason === 'LOGOUT' ? 'logout' : 'disconnected',
+        lastDisconnectAt: new Date(),
+        lastDisconnectReason: String(reason).slice(0, 191)
+    });
+    botStatus.event('disconnected', `motivo: ${reason}`);
     if (reason === 'LOGOUT') {
         awaitingAuth = true;
         console.error('🔒 Sessão encerrada pelo WhatsApp (LOGOUT). Escaneie o QR novamente.');
@@ -476,7 +520,7 @@ client.on('disconnected', async (reason) => {
         return;
     }
     console.log('🔁 Reconectando em 10s...');
-    setTimeout(triggerClientReconnect, 10_000);
+    setTimeout(() => triggerClientReconnect(`disconnected: ${reason}`), 10_000);
 });
 
 client.on('auth_failure', (message) => {
@@ -484,16 +528,21 @@ client.on('auth_failure', (message) => {
     errorLogger.logError(new Error(message), { process: 'bot', context: 'client.auth_failure' });
     isClientReady = false;
     awaitingAuth = true;
+    botStatus.update({ state: 'logout', qr: null, qrAt: null });
+    botStatus.event('auth_failure', message);
 });
 
 client.on('change_state', (state) => {
     console.log(`📶 Estado: ${state}`);
+    botStatus.update({ waState: state || null });
+    if (state !== 'CONNECTED') botStatus.event('change_state', state);
 });
 
 client.on('message', async (msg) => {
     if (typeof msg.from === 'string' && msg.from.endsWith('@newsletter')) {
         return; // Ignora mensagens de canais para evitar bug no ChatFactory
     }
+    botStatus.touchMessage();
 
 
 
@@ -638,6 +687,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
         shuttingDown = true;
         console.log(`\n👋 ${signal} recebido, encerrando o bot...`);
         verdictDispatcher?.stop();
+        botStatus.stop();
+        await Promise.race([botStatus.update({ state: 'stopped', qr: null, qrAt: null }), sleep(2000)]);
         await destroyClient();
         process.exit(0);
     });

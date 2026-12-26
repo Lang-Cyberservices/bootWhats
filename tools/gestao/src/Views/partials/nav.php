@@ -10,6 +10,7 @@ $navItems = [
     'countries' => ['route' => 'countries', 'label' => 'Paises'],
     'proxies' => ['route' => 'proxies', 'label' => 'Proxies'],
     'age-questions' => ['route' => 'age-questions', 'label' => 'Sua idade'],
+    'connection' => ['route' => 'connection', 'label' => 'Conexao'],
     'system' => ['route' => 'system', 'label' => 'Sistema'],
 ];
 ?>

@@ -10,8 +10,11 @@ const VisionClient = require('./VisionClient');
 const { describePolicy } = require('./moderationPolicy');
 const { saveEvidence } = require('../mediaUtils');
 const ErrorLogger = require('../ErrorLogger');
+const BotStatus = require('../BotStatus');
 
 const errorLogger = new ErrorLogger();
+// Só heartbeat: o painel mostra se o worker está vivo (/status e ?route=connection).
+const botStatus = new BotStatus({ process: 'analyzer' });
 
 // Processo separado do bot (PM2: bootwhats-analyzer). Consome a fila
 // media_analysis_jobs UMA por vez. Todo o custo de CPU — sharp e tfjs-node —
@@ -177,6 +180,8 @@ async function loop() {
 async function shutdown(code = 0) {
     if (!running) return;
     running = false;
+    botStatus.stop();
+    await Promise.race([botStatus.update({ state: 'stopped' }), sleep(2000)]);
     try {
         await prisma.$disconnect();
     } catch (_) {}
@@ -235,6 +240,8 @@ async function main() {
     });
 
     console.log('🖼️ Worker de análise de imagens ATIVO.');
+    botStatus.update({ state: 'ready', startedAt: new Date(), readyAt: new Date() });
+    botStatus.start();
     await loop();
 }
 
