@@ -1,6 +1,8 @@
 require('dotenv').config();
 
 const express = require('express');
+// Tem que vir antes do whatsapp-web.js (ver o módulo).
+const { setCallbackErrorHandler: onWwebjsCallbackError } = require('./services/wwebjsCallbackGuard');
 const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const { withMediaTimeout, onStall: onMediaStall } = require('./services/mediaHealth');
 const qrcode = require('qrcode-terminal');
@@ -54,6 +56,11 @@ const dioService = new DioService(auditLogger, errorLogger);
 const versionAnnouncer = new VersionAnnouncer(auditLogger);
 const diceRoller = new DiceRoller();
 
+onWwebjsCallbackError((err, callbackName) => {
+    console.error(`❌ Callback ${callbackName} do whatsapp-web.js falhou:`, err?.message || err);
+    errorLogger.logError(err, { process: 'bot', context: `wwebjs.${callbackName}` });
+});
+
 const messageFilter = new MessageFilter(['ofensa1', 'spamlink'], auditLogger);
 const forcaGame = new ForcaGame({ errorLogger });
 const xadrezGame = new XadrezGame();
@@ -68,8 +75,17 @@ const llamaResponder = new LlamaResponder({ auditLogger });
 const MAX_INIT_ATTEMPTS = 10;
 const WATCHDOG_INTERVAL_MS = 10 * 60_000;
 const DESTROY_TIMEOUT_MS = Number(process.env.CLIENT_DESTROY_TIMEOUT_MS) || 30_000;
+const READY_TIMEOUT_MS = Number(process.env.CLIENT_READY_TIMEOUT_MS) || 10 * 60_000;
 let watchdogTimer = null;
 let reconnectPromise = null;
+// `initialize()` resolver não garante `ready`: o evento só sai do callback de
+// sync da página, e se esse callback falhar ninguém tenta de novo. Estes três
+// marcam a espera para o timeout de ready (ver reconnectIfReadyOverdue).
+let clientStarting = false;
+let waitingReadySince = null;
+let readyTimer = null;
+// QR na tela / sessão encerrada: a espera é por um humano, não um travamento.
+let awaitingAuth = false;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -112,6 +128,18 @@ function killBrowserProcess() {
 // Laço em vez de setTimeout recursivo: cada tentativa fracassada pode ter deixado
 // um browser meio aberto, então destruímos antes de tentar de novo.
 async function startClientWithRetry() {
+    clientStarting = true;
+    try {
+        return await initializeWithRetry();
+    } finally {
+        clientStarting = false;
+        // Vale também quando as tentativas se esgotam: o timeout de ready vira
+        // uma nova rodada de tentativas em vez de "intervenção manual".
+        armReadyTimeout();
+    }
+}
+
+async function initializeWithRetry() {
     for (let attempt = 1; attempt <= MAX_INIT_ATTEMPTS; attempt++) {
         try {
             await client.initialize();
@@ -156,8 +184,44 @@ function triggerClientReconnect() {
     return reconnectPromise;
 }
 
+function armReadyTimeout() {
+    clearTimeout(readyTimer);
+    readyTimer = null;
+    // O `ready` pode chegar antes de `initialize()` resolver.
+    if (isClientReady) return;
+    waitingReadySince = Date.now();
+    readyTimer = setTimeout(() => {
+        reconnectIfReadyOverdue('timer').catch((err) =>
+            console.error('Timeout de ready: erro inesperado:', err?.message || err)
+        );
+    }, READY_TIMEOUT_MS);
+    readyTimer.unref?.();
+}
+
+// Em 04/12/2026 a reconexão por mídia travada subiu um Chromium saudável
+// (CONNECTED, sincronizado), mas o callback de sync da lib falhou antes de
+// plugar os listeners e de emitir `ready`. Sem isto o bot ficou horas surdo:
+// `initialize()` já tinha resolvido e o watchdog ignora cliente não-pronto.
+async function reconnectIfReadyOverdue(source) {
+    if (isClientReady || awaitingAuth || clientStarting || reconnectPromise || !waitingReadySince) return;
+    const waitedMs = Date.now() - waitingReadySince;
+    if (waitedMs < READY_TIMEOUT_MS - 1000) return;
+
+    const minutes = Math.round(waitedMs / 60_000);
+    console.warn(`⚠️ WhatsApp Web sem 'ready' há ${minutes} min (${source}). Reconectando...`);
+    errorLogger.logError(
+        new Error(`Cliente sem evento ready há ${minutes} min depois do initialize (detectado por: ${source})`),
+        { process: 'bot', context: 'client.ready_timeout' }
+    );
+    waitingReadySince = null;
+    await triggerClientReconnect();
+}
+
 async function checkClientHealth() {
-    if (!isClientReady) return;
+    if (!isClientReady) {
+        await reconnectIfReadyOverdue('watchdog');
+        return;
+    }
     try {
         const state = await Promise.race([
             client.getState(),
@@ -228,6 +292,8 @@ async function init() {
         console.log('🖼️ Análise de imagens delegada ao worker (fila no banco).');
     }
 
+    // Antes do primeiro `ready`, para cobrir também um boot que nunca fica pronto.
+    startWatchdog();
     await startClientWithRetry();
 }
 
@@ -346,12 +412,17 @@ client.initWebVersionCache = async () => {
 startIngestServer();
 
 client.on('qr', (qr) => {
+    awaitingAuth = true;
     qrcode.generate(qr, {small: true});
 });
 
 client.on('ready',  async() => {
     isClientReady = true;
     botReadyAt = Date.now();
+    awaitingAuth = false;
+    waitingReadySince = null;
+    clearTimeout(readyTimer);
+    readyTimer = null;
     console.log('🚀 Monitor de grupos ATIVADO!');
     try {
         console.log('📱 Versão do WhatsApp Web carregada:', await client.getWWebVersion());
@@ -396,6 +467,7 @@ client.on('disconnected', async (reason) => {
     console.warn(`⚠️ WhatsApp desconectado. Motivo: ${reason}`);
     isClientReady = false;
     if (reason === 'LOGOUT') {
+        awaitingAuth = true;
         console.error('🔒 Sessão encerrada pelo WhatsApp (LOGOUT). Escaneie o QR novamente.');
         errorLogger.logError(new Error('Sessão encerrada pelo WhatsApp (LOGOUT)'), {
             process: 'bot',
@@ -411,6 +483,7 @@ client.on('auth_failure', (message) => {
     console.error(`❌ Falha de autenticação: ${message}. Escaneie o QR novamente.`);
     errorLogger.logError(new Error(message), { process: 'bot', context: 'client.auth_failure' });
     isClientReady = false;
+    awaitingAuth = true;
 });
 
 client.on('change_state', (state) => {

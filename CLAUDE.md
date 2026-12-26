@@ -235,6 +235,28 @@ page (uptime, socket state, heap). The root cause is still unknown; those rows a
 The wrapper swallows the late rejection of the original promise on purpose — otherwise it would hit
 the global `unhandledRejection` handler and kill the process.
 
+`client.initialize()` resolving does **not** mean the bot is live. `ready` is emitted from
+`onAppStateHasSyncedEvent`, a callback the *page* invokes once `Socket.hasSynced` flips; that
+callback builds `client.info`, wires the message listeners (`attachEventListeners`) and only then
+emits `ready`. If it throws, puppeteer hands the rejection back to the page, WA Web swallows it, and
+since `hasSynced` never flips again nothing retries: a healthy, synced Chromium with no listeners and
+not a single log line (it happened on 2026-12-04 after a media-stall reconnect, for hours). Two
+pieces cover it. `startClientWithRetry` arms a `CLIENT_READY_TIMEOUT_MS` timer (default 10 min) once
+it returns — even when the attempts ran out — and the watchdog (now started before the first
+`ready`) checks the same condition; either one writes `client.ready_timeout` to `error_logs` and
+reconnects, except while a QR/logout is waiting for a human (`awaitingAuth`).
+`services/wwebjsCallbackGuard.js` wraps the lifecycle callbacks (`onAppStateHasSyncedEvent`,
+`onAuthAppStateChangedEvent`, `onQRChangedEvent`, `onLogoutEvent`) by replacing
+`exposeFunctionIfAbsent` in `whatsapp-web.js/src/util/Puppeteer` so their exceptions land in
+`error_logs` as `wwebjs.<callback>` before reaching the page. It must be required **before**
+`whatsapp-web.js`, because `Client.js` destructures that export at load time.
+
+To inspect a live bot without restarting it: Chromium listens on a random local debugging port
+(`sudo ss -ltnp | grep chrom`); `puppeteer.connect({ browserURL, defaultViewport: null })` plus
+`browser.disconnect()` reads the page without touching it. Each exposed function carries
+`lastSeq` (calls) and `callbacks` (pending in node) on the page side, which is how the incident
+above was told apart from a hang.
+
 **Sound stickers (`/sticker` on a video)**
 A sound sticker is an ordinary animated WebP sticker plus a *separate* encrypted audio attachment:
 the message carries `stickerAudio` (`directPath`, `mediaKey`, `filehash`, `encFilehash`, `size`,
