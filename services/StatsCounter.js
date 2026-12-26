@@ -193,9 +193,11 @@ class StatsCounter {
                 const current = this._pending.get(key) || {
                     chatId: entry.chatId,
                     authorId: entry.authorId,
+                    phone: null,
                     messages: 0,
                     commands: 0
                 };
+                if (!current.phone && entry.phone) current.phone = entry.phone;
                 current.messages += entry.messages;
                 current.commands += entry.commands;
                 this._pending.set(key, current);

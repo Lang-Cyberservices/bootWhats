@@ -451,14 +451,13 @@ client.on('message', async (msg) => {
     const body = String(msg.body || '');
     const isCommand = body.trim().startsWith('/');
     const authorId = getSenderId(msg);
-    let authorPhone = msg._authorPhone || null;
-    if (!authorPhone) {
-        try {
-            const contact = await msg.getContact();
-            authorPhone = contact?.number || null;
-        } catch (e) {
-            authorPhone = null;
-        }
+    // getFromNumber resolve @lid -> telefone e grava msg._authorPhone, que o
+    // resto do pipeline (MediaIngest, LlamaResponder) reaproveita.
+    let authorPhone = null;
+    try {
+        authorPhone = await commandHandler.getFromNumber(msg);
+    } catch (e) {
+        authorPhone = null;
     }
     statsCounter?.trackMessage({
         chatId,

@@ -177,6 +177,13 @@ class CommandHandler {
         return null;
     }
 
+    // contact.number de um contato @lid traz os digitos do LID, nao o telefone
+    // (desde a versao do WA Web de jul/2026), entao so vale para @c.us.
+    contactPhoneDigits(contact) {
+        if (!contact || contact?.id?.server === 'lid') return '';
+        return String(contact.number || '').replace(/\D/g, '');
+    }
+
     // Resolve um ID (@c.us ou @lid) para as duas identidades do usuario.
     // Grupos migrados para LID listam participantes como NNNN@lid, entao
     // comparar so o telefone deixou de funcionar.
@@ -603,7 +610,10 @@ class CommandHandler {
             return;
         }
 
-        const targetPhone = String(targetAuthorId).replace(/\D/g, '');
+        // Os digitos de um alvo @lid nao sao telefone: busca o numero real.
+        const targetIds = await this.resolveUserIds(targetAuthorId);
+        const targetPhone = String(targetIds?.pn || '').replace(/\D/g, '')
+            || (String(targetAuthorId).endsWith('@lid') ? '' : String(targetAuthorId).replace(/\D/g, ''));
         const now = new Date();
         const dayStart = new Date(now);
         dayStart.setHours(0, 0, 0, 0);
@@ -932,7 +942,7 @@ class CommandHandler {
         add(ids?.lid);
         add(ids?.pn);
 
-        const phoneDigits = String(ids?.pn || contact?.number || '').replace(/\D/g, '');
+        const phoneDigits = String(ids?.pn || '').replace(/\D/g, '') || this.contactPhoneDigits(contact);
         if (phoneDigits) {
             msg._authorPhone = phoneDigits;
         }
@@ -963,8 +973,7 @@ class CommandHandler {
 
         if (!phone) {
             try {
-                const author = await msg.getContact();
-                phone = String(author?.number || '').replace(/\D/g, '');
+                phone = this.contactPhoneDigits(await msg.getContact());
             } catch (err) {
                 console.warn('Falha ao obter contato do autor:', err?.message || err);
             }

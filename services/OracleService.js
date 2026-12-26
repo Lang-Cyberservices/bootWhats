@@ -1,5 +1,5 @@
 const { prisma } = require('./database');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { GoogleGenAI } = require('@google/genai');
 const { getSenderId } = require('./messageUtils');
 
 function getCurrentWeekKey(date = new Date()) {
@@ -52,9 +52,10 @@ class OracleService {
         if (!apiKey) {
             console.warn('GEMINI_API_KEY não configurada. O /oraculo não funcionará sem esta variável.');
         } else {
-            const genAI = new GoogleGenerativeAI(apiKey);
-            const modelName = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
-            this.model = genAI.getGenerativeModel({ model: modelName });
+            // v1beta como o SDK antigo: o @google/genai usa v1 por padrão, onde os
+            // modelos *-preview do GEMINI_MODEL respondem 404.
+            this.ai = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
+            this.modelName = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
         }
     }
 
@@ -91,7 +92,7 @@ class OracleService {
         }
 
         // 2) Se não existir, gera nova previsão via Gemini
-        if (!this.model) {
+        if (!this.ai) {
             await msg.reply('❌ “Invocas o oráculo, mas esqueces de acender o fogo sagrado .” ');
             return;
         }
@@ -163,8 +164,8 @@ Regras:
 - Responda apenas com o texto da previsão.
 `;
 
-            const result = await this.model.generateContent(prompt);
-            const response = result?.response?.text?.() || 'Os astros estão tímidos hoje, volte mais tarde.';
+            const result = await this.ai.models.generateContent({ model: this.modelName, contents: prompt });
+            const response = result?.text || 'Os astros estão tímidos hoje, volte mais tarde.';
 
             // Seleciona um filósofo protetor aleatório (não envia ao Gemini)
             const totalPhilosophers = await prisma.philosopherProtector.count();

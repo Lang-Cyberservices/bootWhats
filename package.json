@@ -12,24 +12,23 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@google/generative-ai": "^0.21.0",
-    "@prisma/adapter-mariadb": "^7.4.2",
-    "@prisma/client": "^7.4.2",
+    "@google/genai": "^3.12.0",
+    "@prisma/adapter-mariadb": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "@tensorflow/tfjs-node": "^4.22.0",
     "bcryptjs": "^3.0.3",
-    "canvas": "^3.2.1",
+    "canvas": "^3.2.5",
     "chess.js": "^1.4.0",
     "dotenv": "^17.3.1",
-    "express": "^5.2.1",
-    "face-api.js": "^0.22.2",
-    "mariadb": "^3.5.2",
+    "express": "^5.3.0",
+    "mariadb": "^3.5.6",
     "nsfwjs": "^4.2.1",
     "qrcode-terminal": "^0.12.0",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "whatsapp-web.js": "github:lindionez/whatsapp-web.js#f4ea1e3cf4076e44e36dfe5f81ea57048d2f7761"
   },
   "devDependencies": {
     "cheerio": "^1.2.0",
-    "prisma": "^7.4.2"
+    "prisma": "^7.10.1"
   }
 }

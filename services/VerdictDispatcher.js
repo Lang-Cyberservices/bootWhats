@@ -53,6 +53,8 @@ class VerdictDispatcher {
         try {
             const msg = await this.client.getMessageById(job.messageId);
             if (!msg) throw new Error('mensagem não encontrada (já apagada ou fora do cache)');
+            // A mensagem reidratada não traz o telefone resolvido na ingestão.
+            msg._authorPhone = job.phone || null;
 
             const chat = await msg.getChat();
             let predictions = [];

@@ -168,15 +168,9 @@ class MediaIngest {
             { mentions: [msg.author] }
         );
 
-        let authorPhone = null;
-        try {
-            const author = await msg.getContact();
-            authorPhone = author?.number || null;
-        } catch (_) {}
-
         await this.auditLogger?.log('IMAGE_REMOVED', {
             chatId: chat?.id?._serialized,
-            phone: authorPhone,
+            phone: msg._authorPhone || null,
             authorId: getSenderId(msg),
             messageId: msg.id?._serialized || msg.id?.id,
             content: msg.caption || null,
