@@ -20,10 +20,15 @@ final class Pm2
     private const LOG_LINES = 200;
     private const LOG_MAX_BYTES = 262144;
 
-    /** O CLI avisou que a versao dele difere da do daemon em execucao. */
-    private bool $versionMismatch = false;
+    /** @var array{running:string,cli:string,bin:string}|null */
+    private ?array $versionMismatch = null;
 
-    public function versionMismatch(): bool
+    /**
+     * Preenchido quando o CLI avisa que a versao dele difere da do daemon em execucao.
+     *
+     * @return array{running:string,cli:string,bin:string}|null
+     */
+    public function versionMismatch(): ?array
     {
         return $this->versionMismatch;
     }
@@ -130,6 +135,11 @@ final class Pm2
             array_shift($lines); // o corte caiu no meio de uma linha
         }
         $text = implode("\n", array_slice($lines, -self::LOG_LINES));
+        return self::stripAnsi($text);
+    }
+
+    private static function stripAnsi(string $text): string
+    {
         return (string) preg_replace('/\x1b\[[0-9;?]*[A-Za-z]/', '', $text);
     }
 
@@ -185,8 +195,9 @@ final class Pm2
         $out = (string) stream_get_contents($stdout);
         $err = (string) stream_get_contents($stderr);
 
-        if (str_contains($out . $err, 'In-memory PM2 is out-of-date')) {
-            $this->versionMismatch = true;
+        // Ancorado no inicio da linha: o JSON do jlist traz textos dos processos e nao pode casar.
+        if (preg_match('/^In memory PM2 version: (\S+)\s+^Local PM2 version: (\S+)/m', self::stripAnsi($out . "\n" . $err), $m)) {
+            $this->versionMismatch = ['running' => $m[1], 'cli' => $m[2], 'bin' => $bin];
         }
         if ($exitCode === 124) {
             throw new \RuntimeException('O PM2 nao respondeu em ' . self::TIMEOUT_SEC . ' s.');
@@ -194,7 +205,7 @@ final class Pm2
         if ($exitCode !== 0) {
             // A saida do jlist pode trazer segredos; so o stderr dele e exibivel.
             $detail = trim($args[0] === 'jlist' ? $err : $err . "\n" . $out);
-            $detail = (string) preg_replace('/\x1b\[[0-9;?]*[A-Za-z]/', '', $detail);
+            $detail = self::stripAnsi($detail);
             throw new \RuntimeException($detail !== '' ? mb_strimwidth($detail, 0, 600, '...') : "O PM2 falhou (codigo $exitCode).");
         }
         return $out;

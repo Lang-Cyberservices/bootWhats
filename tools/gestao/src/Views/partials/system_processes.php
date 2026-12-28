@@ -7,7 +7,7 @@ use Gestao\Pm2;
 
 /** @var array<string, array{status:string,pid:int,uptimeSec:?int,restarts:int,cpu:float,memory:int}> $processes */
 /** @var string|null $error */
-/** @var bool $versionMismatch */
+/** @var array{running:string,cli:string,bin:string}|null $versionMismatch */
 /** @var array<string, mixed>|null $bot */
 /** @var array{pending:int,processing:int,oldestPendingAgeSec:?int,failedLastDay:int} $queue */
 /** @var string $csrf */
@@ -45,10 +45,10 @@ $running = array_filter($processes, static fn (array $p): bool => Pm2::isRunning
 <?php if ($error !== null): ?>
     <div class="alert alert-danger pm2-message" role="alert">Nao foi possivel ler o status do PM2. <?= $e($error) ?></div>
 <?php endif; ?>
-<?php if ($versionMismatch): ?>
+<?php if ($versionMismatch !== null): ?>
     <div class="alert alert-warning" role="alert">
-        O PM2 usado pelo painel tem versao diferente do que esta em execucao.
-        Aponte PM2_BIN, no .env, para o executavel da versao em execucao.
+        O painel usa o PM2 <?= $e($versionMismatch['cli']) ?> (<?= $e($versionMismatch['bin']) ?>), mas o que esta em
+        execucao e o <?= $e($versionMismatch['running']) ?>. Aponte PM2_BIN, no .env, para o executavel dessa versao.
     </div>
 <?php endif; ?>
 <?php if ($processes): ?>
