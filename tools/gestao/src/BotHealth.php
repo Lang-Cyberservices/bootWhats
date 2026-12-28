@@ -12,6 +12,26 @@ final class BotHealth
     /** O WhatsApp renova o QR a cada ~20 s; mais velho que isso ja nao serve para escanear. */
     public const QR_MAX_AGE_SEC = 60;
 
+    /** Estado => [texto, cor do selo]. */
+    private const LABELS = [
+        'ready' => ['Conectado', 'success'],
+        'qr' => ['Aguardando leitura do QR', 'warning'],
+        'authenticated' => ['Autenticado, sincronizando', 'info'],
+        'starting' => ['Iniciando', 'info'],
+        'reconnecting' => ['Reconectando', 'info'],
+        'disconnected' => ['Desconectado', 'danger'],
+        'logout' => ['Sessao encerrada', 'danger'],
+        'stopped' => ['Parado', 'danger'],
+        'offline' => ['Processo fora do ar', 'danger'],
+        'unknown' => ['Sem dados', 'secondary'],
+    ];
+
+    /** @return array{0:string,1:string} texto e cor do selo do estado */
+    public static function label(string $state): array
+    {
+        return self::LABELS[$state] ?? [$state, 'secondary'];
+    }
+
     /** @param array<string, mixed>|null $row */
     public static function isAlive(?array $row): bool
     {

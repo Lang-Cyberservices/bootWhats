@@ -283,6 +283,17 @@ the last 50 events and has a "Reconectar" button. That button inserts a `reconne
 `triggerClientReconnect('painel')`. A request older than 5 min when picked up (bot was down) is
 marked `failed` instead of run, and `running` rows left by a crash are failed at boot.
 
+**System page of the panel (`?route=system`)**
+Start/stop/restart/reset-counter and log tail for `bootwhats` and `bootwhats-analyzer`. `Gestao\Pm2` is
+the only code that runs the PM2 CLI. It names both processes explicitly and never uses `all`, since the
+server may run other apps under the same PM2. Status comes from `pm2 jlist`, whose `pm2_env` carries
+every env var of the process, so `list()` returns hand-picked fields only. Commands run through
+`proc_open` with a minimal environment on purpose: `Config::env()` does `putenv` of the whole `.env`,
+and PM2 would freeze those values into an app registered from the panel. `start` skips processes
+already running (`pm2 start <name>` would restart them) and registers a missing one with
+`ecosystem.config.js --only`. The binary is `PM2_BIN`, or the newest PM2 across the nvm Node versions.
+`pm2 update` and `delete` are deliberately not offered.
+
 **Sound stickers (`/sticker` on a video)**
 A sound sticker is an ordinary animated WebP sticker plus a *separate* encrypted audio attachment:
 the message carries `stickerAudio` (`directPath`, `mediaKey`, `filehash`, `encFilehash`, `size`,
@@ -446,6 +457,7 @@ See `.env_example` for all options. Critical ones:
 - `MEDIA_SPOOL_DIR` — where the bot parks downloaded media until the worker consumes it
 - `GOOGLE_VISION_API_KEY` — SafeSearch second opinion; without it nothing above the gate is decided
 - `STATUS_API_KEY` — unlocks the detailed `/status` JSON of the panel; empty = public mode only
+- `PM2_BIN` — PM2 executable used by the panel's system page; empty = newest one found under nvm
 - `WATCHDOG_INTERVAL_MS` — how often the watchdog checks `getState()` (default 3 min, was a fixed 10)
 
 ## Node version

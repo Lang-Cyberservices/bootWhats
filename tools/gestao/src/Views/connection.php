@@ -11,22 +11,9 @@ use Gestao\BotHealth;
 /** @var array<string, mixed>|null $lastCommand */
 /** @var string|null $flash */
 
-$stateLabels = [
-    'ready' => ['Conectado', 'success'],
-    'qr' => ['Aguardando leitura do QR', 'warning'],
-    'authenticated' => ['Autenticado, sincronizando', 'info'],
-    'starting' => ['Iniciando', 'info'],
-    'reconnecting' => ['Reconectando', 'info'],
-    'disconnected' => ['Desconectado', 'danger'],
-    'logout' => ['Sessao encerrada', 'danger'],
-    'stopped' => ['Parado', 'danger'],
-    'offline' => ['Processo fora do ar', 'danger'],
-    'unknown' => ['Sem dados', 'secondary'],
-];
-$label = static fn (string $s): array => $stateLabels[$s] ?? [$s, 'secondary'];
 $e = static fn (mixed $v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
-[$stateText, $stateColor] = $label($state);
-[$analyzerText, $analyzerColor] = $label($analyzerState);
+[$stateText, $stateColor] = BotHealth::label($state);
+[$analyzerText, $analyzerColor] = BotHealth::label($analyzerState);
 $int = static fn (mixed $v): ?int => $v === null ? null : (int) $v;
 ?>
 <!doctype html>

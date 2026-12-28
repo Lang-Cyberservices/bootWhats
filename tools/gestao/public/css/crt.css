@@ -182,6 +182,19 @@ a.navbar-brand:hover { color: var(--bg) !important; background: var(--amber); te
     box-shadow: 0 0 16px rgba(255, 92, 92, 0.3);
 }
 
+.btn-warning {
+    background: transparent;
+    border: 1px solid var(--amber);
+    color: var(--amber);
+}
+.btn-warning:hover, .btn-warning:focus, .btn-warning:active {
+    background: var(--amber) !important;
+    border-color: var(--amber) !important;
+    color: var(--bg) !important;
+    box-shadow: 0 0 16px rgba(255, 176, 0, 0.3);
+}
+.btn-warning:disabled { background: transparent; border-color: var(--amber); color: var(--amber); }
+
 .btn-secondary, .btn-outline-secondary {
     background: transparent;
     border: 1px solid var(--green-dim);
@@ -204,6 +217,9 @@ a.navbar-brand:hover { color: var(--bg) !important; background: var(--amber); te
 .alert-danger { color: var(--red); border-color: var(--red); background: var(--panel); }
 .alert-success { color: var(--green); border-color: var(--green); background: var(--panel); }
 
+.alert-warning { color: var(--amber); border-color: var(--amber); background: var(--panel); }
+.alert-info { color: var(--green-soft); border-color: var(--green-dim); background: var(--panel); }
+
 /* ── badges ─────────────────────────────── */
 .badge {
     font-family: 'Press Start 2P', monospace;
@@ -224,4 +240,13 @@ a.navbar-brand:hover { color: var(--bg) !important; background: var(--amber); te
     background: transparent !important;
     color: var(--green-dim) !important;
     border: 1px solid var(--green-dim);
+}
+.badge.text-bg-danger {
+    background: var(--red) !important;
+    color: var(--bg) !important;
+}
+.badge.text-bg-info {
+    background: transparent !important;
+    color: var(--green-soft) !important;
+    border: 1px solid var(--green-soft);
 }
