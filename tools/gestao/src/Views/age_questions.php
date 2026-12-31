@@ -28,7 +28,7 @@
         <div class="col-12 col-lg-5">
             <h1 class="h3 mb-3">Perguntas do /sua-idade</h1>
             <p class="text-secondary">
-                Cada visita a <a href="/sua-idade" target="_blank">/sua-idade</a> sorteia 5 perguntas ativas
+                Cada link do <code>/minhaidade</code> abre a página /sua-idade com 5 perguntas ativas sorteadas
                 (mais 2 reservas para o botão "trocar pergunta").
             </p>
             <p class="text-secondary">

@@ -24,6 +24,7 @@ const COMMAND_DEFINITIONS = [
     { name: 'books', aliases: ['/books', '/livros'] },
     { name: 'pergunta', aliases: ['/pergunta', '/bola8', '/8ball'] },
     { name: 'horoscopo', aliases: ['/horoscopo', '/horóscopo', '/signo'] },
+    { name: 'minhaidade', aliases: ['/minhaidade', '/minha-idade', '/idade'] },
     { name: 'sorteio', aliases: ['/sorteio'] },
     { name: 'sena', aliases: ['/sena', '/mega', '/megasena', '/mega-sena'] },
     { name: 'dado', aliases: ['/d'], extraNames: ['dados'] },

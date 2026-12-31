@@ -28,6 +28,7 @@ use Gestao\Repositories\CountryRepository;
 use Gestao\Repositories\ErrorLogRepository;
 use Gestao\Repositories\JokeRepository;
 use Gestao\Repositories\ProxyRepository;
+use Gestao\Repositories\UserAgeRepository;
 use Gestao\Repositories\VersionRepository;
 use Gestao\Repositories\WelcomeConfigRepository;
 
@@ -47,6 +48,7 @@ require __DIR__ . '/../src/Repositories/CountryRepository.php';
 require __DIR__ . '/../src/Repositories/ErrorLogRepository.php';
 require __DIR__ . '/../src/Repositories/JokeRepository.php';
 require __DIR__ . '/../src/Repositories/ProxyRepository.php';
+require __DIR__ . '/../src/Repositories/UserAgeRepository.php';
 require __DIR__ . '/../src/Repositories/VersionRepository.php';
 require __DIR__ . '/../src/Repositories/WelcomeConfigRepository.php';
 require __DIR__ . '/../src/Controllers/AuthController.php';
@@ -102,7 +104,7 @@ $countryController = new CountryController($countriesRepo);
 $errorLogController = new ErrorLogController($errorLogsRepo);
 $proxyController = new ProxyController($proxiesRepo);
 $ageQuestionController = new AgeQuestionController($ageQuestionsRepo);
-$ageQuizController = new AgeQuizController($ageQuestionsRepo, $errorLogsRepo);
+$ageQuizController = new AgeQuizController($ageQuestionsRepo, new UserAgeRepository($db->pdo()), $errorLogsRepo);
 $connectionController = new ConnectionController($botStatusRepo);
 $statusController = new StatusController($botStatusRepo, $errorLogsRepo, $versionRepo);
 

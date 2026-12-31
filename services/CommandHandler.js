@@ -108,7 +108,7 @@ function isRateLimited(authorId) {
 }
 
 class CommandHandler {
-    constructor(auditLogger, oracleService, diceRoller = null, forcaGame = null, blockedCommands = null, xadrezGame = null, letrecoGame = null, errorLogger = null, dioService = null, pokemonGame = null) {
+    constructor(auditLogger, oracleService, diceRoller = null, forcaGame = null, blockedCommands = null, xadrezGame = null, letrecoGame = null, errorLogger = null, dioService = null, pokemonGame = null, ageService = null) {
         this.auditLogger = auditLogger;
         this.errorLogger = errorLogger;
         this.oracleService = oracleService;
@@ -119,6 +119,7 @@ class CommandHandler {
         this.letrecoGame = letrecoGame;
         this.pokemonGame = pokemonGame;
         this.dioService = dioService;
+        this.ageService = ageService;
         this.client = null;
         this.getBotReadyAt = null;
         this.userIdsCache = new Map();
@@ -389,6 +390,10 @@ class CommandHandler {
 
         if (command === '/pergunta' || command === '/bola8' || command === '/8ball') {
             return this.handlePergunta(msg, chat, args);
+        }
+
+        if (command === '/minhaidade' || command === '/minha-idade' || command === '/idade') {
+            return this.handleMinhaIdade(msg, chat);
         }
 
         if (command === '/sorteio') {
@@ -2327,6 +2332,26 @@ _versão: 3.1.0_`;
             }
 
             await this.safeReply(msg, '❌ Não consegui consultar a bola 8 agora.');
+        }
+    }
+
+    async handleMinhaIdade(msg, chat) {
+        if (!this.ageService) {
+            await msg.reply('❌ O Diógenes não está adivinhando idades agora.');
+            return;
+        }
+
+        const authorId = getSenderId(msg);
+        // getFromNumber primeiro: ele resolve e deixa em cache o par LID/telefone.
+        const phone = await this.getFromNumber(msg);
+        const ids = await this.resolveUserIds(authorId);
+        const lid = ids?.lid || (String(authorId).endsWith('@lid') ? authorId : null);
+
+        try {
+            await this.ageService.handleCommand(msg, chat, { authorId, lid, phone, pn: ids?.pn || null });
+        } catch (err) {
+            console.error('Erro no /minhaidade:', err);
+            await this.safeReply(msg, '❌ O Diógenes se perdeu nas contas. Tente de novo daqui a pouco.');
         }
     }
 

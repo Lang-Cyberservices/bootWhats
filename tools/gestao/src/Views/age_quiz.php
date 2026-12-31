@@ -1,14 +1,14 @@
 <?php
 /** @var array<int, array{id:int,text:string}> $questions */
-/** @var bool $unavailable */
+/** @var bool $hasToken */
+/** @var bool $validToken */
+/** @var bool $playable */
 /** @var int $questionsPerGame */
 /** @var int $maxAnswerLength */
-/** @var string $pageUrl */
 
 $quizData = [
     'questions' => array_map(static fn (array $q): array => ['id' => (int) $q['id'], 'text' => (string) $q['text']], $questions),
     'perGame' => $questionsPerGame,
-    'pageUrl' => $pageUrl,
 ];
 ?>
 <!doctype html>
@@ -255,6 +255,8 @@ $quizData = [
         .error { color: var(--red); text-shadow: 0 0 6px rgba(255, 92, 92, 0.35); }
         .error::before { content: '! '; }
 
+        .counted { margin-top: 20px; color: var(--amber); }
+
         footer {
             text-align: center;
             color: var(--green-dim);
@@ -273,7 +275,13 @@ $quizData = [
     </header>
 
     <div class="terminal">
-        <?php if ($unavailable): ?>
+        <?php if (!$validToken): ?>
+            <p class="question"><?= $hasToken ? 'Este link já foi usado ou venceu' : 'Aqui só se entra com convite' ?><span class="cursor"></span></p>
+            <p>Digite <b>/minhaidade</b> no grupo em que o Diogenes está. Ele manda no seu privado um link só seu, que vale por 2 horas.</p>
+            <?php if ($hasToken): ?>
+                <p>Se você já jogou, o mesmo comando mostra a sua idade.</p>
+            <?php endif; ?>
+        <?php elseif (!$playable): ?>
             <p class="question">O Diogenes está sem perguntas agora. Volte mais tarde<span class="cursor"></span></p>
         <?php else: ?>
             <noscript><p class="error">Esta brincadeira precisa de JavaScript ligado.</p></noscript>
@@ -307,17 +315,13 @@ $quizData = [
                     <h2>O que te entregou</h2>
                     <ul id="result-clues"></ul>
                 </div>
-                <div class="actions">
-                    <a class="btn btn-primary" id="share" href="#" target="_blank" rel="noopener">Compartilhar no WhatsApp</a>
-                    <a class="btn btn-ghost" href="/sua-idade">Jogar de novo</a>
-                </div>
+                <p class="counted">Está registrado: o Diogenes já vai contar no grupo. Não adianta pedir recontagem.</p>
             </div>
 
             <div id="failure" hidden>
                 <p class="error" id="failure-text"></p>
                 <div class="actions">
                     <button class="btn btn-primary" type="button" id="retry">Tentar de novo</button>
-                    <a class="btn btn-ghost" href="/sua-idade">Recomecar</a>
                 </div>
             </div>
         <?php endif; ?>
@@ -328,7 +332,7 @@ $quizData = [
     </footer>
 </main>
 
-<?php if (!$unavailable): ?>
+<?php if ($playable): ?>
 <script>
     (function () {
         var data = <?= json_encode($quizData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
@@ -443,8 +447,6 @@ $quizData = [
                 list.appendChild(li);
             });
             el('result-clues-box').hidden = !list.children.length;
-            var text = 'O Diogenes disse que eu tenho ' + body.idade + ' anos 😅 Descubra a sua: ' + data.pageUrl;
-            el('share').href = 'https://wa.me/?text=' + encodeURIComponent(text);
             show('result');
         }
 

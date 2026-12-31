@@ -27,6 +27,7 @@ const PokemonGame = require('./services/games/pokemon');
 const BlockedCommands = require('./services/BlockedCommands');
 const VersionAnnouncer = require('./services/VersionAnnouncer');
 const BotStatus = require('./services/BotStatus');
+const AgeService = require('./services/AgeService');
 
 const isDev = (process.env.APP_ENV || '').toLowerCase() === 'development';
 const devGroupId = (process.env.DEV_GROUP_ID || '').trim();
@@ -69,7 +70,8 @@ const xadrezGame = new XadrezGame();
 const letrecoGame = new LetrecoGame();
 const pokemonGame = new PokemonGame({ errorLogger });
 const blockedCommands = new BlockedCommands();
-const commandHandler = new CommandHandler(auditLogger, oracleService, diceRoller, forcaGame, blockedCommands, xadrezGame, letrecoGame, errorLogger, dioService, pokemonGame);
+const ageService = new AgeService({ auditLogger });
+const commandHandler = new CommandHandler(auditLogger, oracleService, diceRoller, forcaGame, blockedCommands, xadrezGame, letrecoGame, errorLogger, dioService, pokemonGame, ageService);
 commandHandler.setBotReadyAt(() => botReadyAt);
 let statsCounter;
 const llamaResponder = new LlamaResponder({ auditLogger });
@@ -415,6 +417,7 @@ xadrezGame.setClient(client);
 letrecoGame.setClient(client);
 pokemonGame.setClient(client);
 versionAnnouncer.setClient(client);
+ageService.setClient(client);
 
 // O WhatsApp Web é um PWA: com sessão existente, o service worker serve a
 // página do próprio cache e a versão fixada em `webVersion` é ignorada.
@@ -467,6 +470,7 @@ client.on('ready',  async() => {
     } catch (_) {}
     startWatchdog();
     verdictDispatcher?.start();
+    ageService.start({ isReady: () => isClientReady });
     if (isDev && devGroupId) {
         console.log(`🔧 Modo desenvolvimento: apenas o grupo ${devGroupId} será processado.`);
     }
@@ -687,6 +691,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
         shuttingDown = true;
         console.log(`\n👋 ${signal} recebido, encerrando o bot...`);
         verdictDispatcher?.stop();
+        ageService.stop();
         botStatus.stop();
         await Promise.race([botStatus.update({ state: 'stopped', qr: null, qrAt: null }), sleep(2000)]);
         await destroyClient();

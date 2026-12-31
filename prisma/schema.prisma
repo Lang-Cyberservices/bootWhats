@@ -524,6 +524,41 @@ model AgeGuess {
   @@map("age_guesses")
 }
 
+// Link pessoal do /minhaidade: só o sha256 do token é gravado. A linha é apagada quando a
+// idade é registrada (uso único) ou quando vence.
+model AgeToken {
+  id        Int      @id @default(autoincrement())
+  tokenHash String   @unique @db.VarChar(64)
+  authorId  String   @db.VarChar(191)
+  lid       String?  @db.VarChar(191)
+  phone     String?  @db.VarChar(32)
+  chatId    String   @db.VarChar(191)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("age_tokens")
+}
+
+// Idade registrada pelo /sua-idade, uma por pessoa. `lid` e `phone` são únicos em separado
+// porque o mesmo usuário pode chegar ao bot com qualquer uma das duas identidades.
+// `age` é a idade no dia do registro; services/AgeService.js soma os anos desde então.
+// `announcedAt` nulo = o bot ainda precisa anunciar no grupo `chatId`.
+model UserAge {
+  id           Int       @id @default(autoincrement())
+  authorId     String    @db.VarChar(191)
+  lid          String?   @unique @db.VarChar(191)
+  phone        String?   @unique @db.VarChar(32)
+  chatId       String    @db.VarChar(191)
+  age          Int
+  comment      String    @db.Text
+  registeredAt DateTime  @default(now())
+  announcedAt  DateTime?
+
+  @@index([announcedAt])
+  @@map("user_ages")
+}
+
 // Estado da conexão de cada processo (`bot` | `analyzer`), lido pelo painel (/status e
 // ?route=connection). Uma linha por processo, atualizada por services/BotStatus.js.
 // `qr` só existe enquanto o WhatsApp espera pareamento e nunca sai no /status público.

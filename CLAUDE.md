@@ -147,6 +147,7 @@ behavior) without a redeploy.
 | `StatsCounter.js` | Buffers message/command counts in memory, flushes to `message_stats` and `message_stats_buckets` periodically |
 | `DiceRoller.js` | Parses dice notation (e.g. `2d6+3`) from messages |
 | `WelcomeService.js` | Sends welcome messages on `group_join` events using config from `welcome_configs` table |
+| `AgeService.js` | `/minhaidade` — personal link by DM, registered age, and the group announcement of `user_ages` rows |
 | `VersionAnnouncer.js` | Broadcasts pending rows from `version_announcements` on the `ready` event, then marks them sent |
 | `FolhasSync.js` | `/folhas` — syncs the book-club group with the `folhas` system's `users` table and reports the active vote (see below) |
 | `MessageFilter.js` | Keyword-based message filter (currently commented out in `index.js`) |
@@ -369,8 +370,22 @@ landing page (`?route=errors`, see `AuthController::login()` and the `default:` 
 rows by default (`?all=1` for history). The panel itself writes here too, with `process = 'gestao'`
 (only the `/sua-idade` Gemini failures, context `page./sua-idade`).
 
-**`/sua-idade` (public page of `tools/gestao`)**
-A game on the public site, not a bot command: 5 questions about childhood drawn from
+**`/minhaidade` + `/sua-idade` (bot command + public page of `tools/gestao`)**
+`/minhaidade` (aliases `/minha-idade`, `/idade`) replies with the registered age, or DMs a personal
+link `SITE_URL/sua-idade?t=<token>` and says so in the group. Bot and page talk only through MariaDB.
+`age_tokens` stores the sha256 of the token plus the person's identities and the group; it lasts 2 h,
+a new request replaces the previous one, and the row is deleted in the same transaction that inserts
+into `user_ages` (`UserAgeRepository::register`). Nothing else spends it: WhatsApp's link preview and
+page reloads are GETs, and a Gemini failure keeps it valid for a retry. Without a valid token the page
+only explains how to ask for one. `user_ages` is one row per person, global across groups, with `lid`
+and `phone` unique separately because the same user may arrive with either identity. `age` is
+Gemini's guess on `registeredAt`; `currentAge()` adds a year on each anniversary of the registration.
+There is no redo: to let someone play again, delete their `user_ages` row. `AgeService` polls every
+5 s for `announcedAt IS NULL` and announces in the group the command came from — age and Gemini's
+comment, never the `pistas`, which give away the answers. The three failed sends that make it give up
+are logged as `AGE_ANNOUNCE_FAILED`. Dates are UTC on both sides (`UTC_TIMESTAMP(3)` in PHP).
+
+The page: 5 questions about childhood drawn from
 `age_questions` (managed at `?route=age-questions`), free-text answers, and Gemini estimates the
 visitor's age and teases them. `AgeQuizController` serves both sides on the same path — GET draws
 5 + 2 spares (for "trocar pergunta") and stores their ids in the PHP session; POST takes JSON,
@@ -457,6 +472,7 @@ See `.env_example` for all options. Critical ones:
 - `MEDIA_SPOOL_DIR` — where the bot parks downloaded media until the worker consumes it
 - `GOOGLE_VISION_API_KEY` — SafeSearch second opinion; without it nothing above the gate is decided
 - `STATUS_API_KEY` — unlocks the detailed `/status` JSON of the panel; empty = public mode only
+- `SITE_URL` — public address of the site, used in the `/minhaidade` link (default `https://diogenes.ia.br`)
 - `PM2_BIN` — PM2 executable used by the panel's system page; empty = newest one found under nvm
 - `WATCHDOG_INTERVAL_MS` — how often the watchdog checks `getState()` (default 3 min, was a fixed 10)
 
