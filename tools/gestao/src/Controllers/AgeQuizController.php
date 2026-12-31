@@ -20,7 +20,7 @@ final class AgeQuizController
     private const QUESTIONS_PER_GAME = 5;
     // Perguntas extras entregues junto para o botão "trocar pergunta".
     private const SPARE_QUESTIONS = 2;
-    private const MAX_ANSWER_LENGTH = 120;
+    private const MAX_ANSWER_LENGTH = 500;
     private const WINDOW_SECONDS = 3600;
     private const LIMIT_PER_IP = 5;
     // Teto geral por hora: protege a cota do Gemini mesmo se alguém trocar de IP.

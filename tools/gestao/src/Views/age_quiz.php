@@ -151,7 +151,7 @@ $quizData = [
 
         .answer-row {
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             gap: 8px;
             border: 1px solid var(--green-dim);
             border-radius: 6px;
@@ -160,7 +160,9 @@ $quizData = [
         }
         .answer-row:focus-within { border-color: var(--green); box-shadow: 0 0 12px var(--green-faint); }
         .answer-row span { color: var(--green-dim); }
-        .answer-row input {
+        .answer-row textarea {
+            resize: none;
+            max-height: 9em;
             flex: 1;
             min-width: 0;
             background: none;
@@ -171,7 +173,7 @@ $quizData = [
             text-shadow: inherit;
             caret-color: var(--green);
         }
-        .answer-row input::placeholder { color: var(--green-dim); opacity: 0.7; }
+        .answer-row textarea::placeholder { color: var(--green-dim); opacity: 0.7; }
         .shake { animation: shake 0.3s; }
         @keyframes shake {
             25% { transform: translateX(-6px); }
@@ -294,7 +296,7 @@ $quizData = [
                 <p class="question"><span id="question-text"></span><span class="cursor"></span></p>
                 <label class="answer-row" id="answer-row">
                     <span>$</span>
-                    <input id="answer" type="text" maxlength="<?= $maxAnswerLength ?>" placeholder="sua resposta" aria-label="Sua resposta">
+                    <textarea id="answer" rows="1" maxlength="<?= $maxAnswerLength ?>" enterkeyhint="next" placeholder="sua resposta" aria-label="Sua resposta"></textarea>
                 </label>
                 <p class="counter"><span id="counter">0</span>/<?= $maxAnswerLength ?></p>
                 <div class="actions">
@@ -379,12 +381,23 @@ $quizData = [
             el('swap').disabled = spares.length === 0;
             el('next').textContent = index === data.perGame - 1 ? 'Calcular idade' : 'Proxima >';
             input.value = '';
-            el('counter').textContent = '0';
+            refreshAnswer();
             input.focus();
         }
 
-        input.addEventListener('input', function () {
+        // O campo cresce com a resposta (até o max-height do CSS, depois rola).
+        function refreshAnswer() {
             el('counter').textContent = String(input.value.length);
+            input.style.height = 'auto';
+            input.style.height = input.scrollHeight + 'px';
+        }
+
+        input.addEventListener('input', refreshAnswer);
+
+        input.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+            event.preventDefault();
+            quiz.requestSubmit();
         });
 
         el('swap').addEventListener('click', function () {
