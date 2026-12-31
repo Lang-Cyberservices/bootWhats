@@ -718,6 +718,7 @@ class XadrezGame {
     }
 
     async finalizeScores(game) {
+        const year = new Date().getFullYear(); // o placar do /rank recomeça a cada ano
         const isDraw = game.result === 'draw';
         const entries = [game.whiteId, game.blackId].filter(Boolean).map((authorId) => {
             const won = !isDraw && authorId === game.winnerId;
@@ -734,16 +735,18 @@ class XadrezGame {
             try {
                 await prisma.gameScore.upsert({
                     where: {
-                        chatId_authorId_gameType: {
+                        chatId_authorId_gameType_year: {
                             chatId: game.chatId,
                             authorId: entry.authorId,
-                            gameType: 'xadrez'
+                            gameType: 'xadrez',
+                            year
                         }
                     },
                     create: {
                         chatId: game.chatId,
                         authorId: entry.authorId,
                         gameType: 'xadrez',
+                        year,
                         totalPoints: entry.points,
                         wins: entry.won ? 1 : 0,
                         draws: entry.drew ? 1 : 0,

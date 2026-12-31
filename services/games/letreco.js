@@ -687,6 +687,7 @@ class LetrecoGame {
     }
 
     async finalizeScores(game) {
+        const year = new Date().getFullYear(); // o placar do /rank recomeça a cada ano
         const scores = this.computeScores(game);
         const lines = [];
 
@@ -697,16 +698,18 @@ class LetrecoGame {
             try {
                 await prisma.gameScore.upsert({
                     where: {
-                        chatId_authorId_gameType: {
+                        chatId_authorId_gameType_year: {
                             chatId: game.chatId,
                             authorId: score.playerId,
-                            gameType: 'letreco'
+                            gameType: 'letreco',
+                            year
                         }
                     },
                     create: {
                         chatId: game.chatId,
                         authorId: score.playerId,
                         gameType: 'letreco',
+                        year,
                         totalPoints: score.points,
                         wins: score.isWinner ? 1 : 0,
                         losses: 0,

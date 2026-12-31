@@ -756,20 +756,23 @@ class ForcaGame {
     }
 
     async finalizeScores(game) {
+        const year = new Date().getFullYear(); // o placar do /rank recomeça a cada ano
         for (const [authorId, p] of game.participants.entries()) {
             try {
                 await prisma.gameScore.upsert({
                     where: {
-                        chatId_authorId_gameType: {
+                        chatId_authorId_gameType_year: {
                             chatId: game.chatId,
                             authorId,
-                            gameType: 'forca'
+                            gameType: 'forca',
+                            year
                         }
                     },
                     create: {
                         chatId: game.chatId,
                         authorId,
                         gameType: 'forca',
+                        year,
                         totalPoints: p.pointsEarned,
                         wins: authorId === game.winnerId ? 1 : 0,
                         matchesPlayed: 1

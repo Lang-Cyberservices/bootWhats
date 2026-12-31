@@ -776,19 +776,20 @@
                 <div class="cmd-details" hidden>
                     <h3>Uso</h3>
                     <ul>
-                        <li><code>/rank</code> — ranking geral.</li>
+                        <li><code>/rank</code> — ranking do ano.</li>
                         <li><code>/rank diario</code>, <code>/rank semanal</code> ou <code>/rank mensal</code> — ranking do período.</li>
                         <li><code>/rank fala</code>, <code>/rank uso</code> ou <code>/rank jogos</code> — só essa categoria, top 10.</li>
                         <li>Categoria e período podem vir juntos, em qualquer ordem: <code>/rank fala semanal</code> é igual a <code>/rank semanal fala</code>.</li>
                         <li><code>/rank xadrez</code>, <code>/rank letreco</code> ou <code>/rank pokemon</code> — ranking só daquele jogo, com vitórias, empates e derrotas.</li>
                     </ul>
                     <h3>Detalhes</h3>
-                    <p>No ranking geral mostra três top 5: <strong>quem mais fala</strong> (mensagens), <strong>quem mais usa o bot</strong> (comandos) e o <strong>placar de jogos</strong>, que soma numa única pontuação o que a pessoa fez na forca, no xadrez, no letreco e no /pokemon, com o total de vitórias, empates e derrotas.</p>
+                    <p>O ranking conta só o ano atual: em <strong>1º de janeiro</strong> todo mundo recomeça do zero.</p>
+                    <p>O ranking do ano mostra três top 5: <strong>quem mais fala</strong> (mensagens), <strong>quem mais usa o bot</strong> (comandos) e o <strong>placar de jogos</strong>, que soma numa única pontuação o que a pessoa fez na forca, no xadrez, no letreco e no /pokemon, com o total de vitórias, empates e derrotas.</p>
                     <p>Pedindo uma categoria isolada (<code>fala</code>, <code>uso</code> ou <code>jogos</code>) o ranking mostra só ela, mas com o dobro de gente: <strong>top 10</strong> em vez de top 5.</p>
-                    <p><code>jogos</code> ainda não tem filtro de período — o placar de jogos é sempre geral, mesmo combinado com <code>diario</code>/<code>semanal</code>/<code>mensal</code>.</p>
+                    <p><code>jogos</code> não tem filtro de período — o placar de jogos é sempre o do ano e não combina com <code>diario</code>/<code>semanal</code>/<code>mensal</code>.</p>
                     <h3>Exemplos</h3>
                     <div class="examples">
-                        <div class="ex"><div class="in">/rank</div><div class="out">📊 top 5 gerais do grupo + 🎮 placar de jogos</div></div>
+                        <div class="ex"><div class="in">/rank</div><div class="out">📊 top 5 do grupo no ano + 🎮 placar de jogos</div></div>
                         <div class="ex"><div class="in">/rank semanal</div><div class="out">📊 top 5 da semana</div></div>
                         <div class="ex"><div class="in">/rank fala semanal</div><div class="out">🏆 top 10 de quem mais fala nesta semana</div></div>
                         <div class="ex"><div class="in">/rank semanal fala</div><div class="out">🏆 mesmo resultado do exemplo acima</div></div>
@@ -921,7 +922,7 @@
 
             <button class="cmd" type="button">
                 <span class="name">🎂 /minhaidade · /idade</span>
-                <span class="desc">O Diogenes adivinha a sua idade e conta no grupo.</span>
+                <span class="desc">Responda 5 perguntas e me deixe tentar adivinhar sua idade.</span>
                 <span class="more">[ + detalhes ]</span>
                 <div class="cmd-details" hidden>
                     <h3>Uso</h3>
@@ -939,13 +940,6 @@
                 </div>
             </button>
 
-        </div>
-    </section>
-
-    <section id="brincadeiras">
-        <h2>Brincadeiras</h2>
-        <div class="sobre">
-            <p class="prompt">/minhaidade — digite no grupo, responda 5 perguntas e o Diogenes adivinha quantos anos você tem.</p>
         </div>
     </section>
 

@@ -1974,10 +1974,10 @@ class CommandHandler {
         const { gameMode, period: mode, category } = this.parseRankArgs(args);
         const now = new Date();
 
-        // Placar de jogos ainda não tem histórico por período (game_scores é
-        // um contador que só acumula, sem timestamp por partida).
+        // Placar de jogos só separa por ano (game_scores tem uma linha por pessoa,
+        // jogo e ano, sem timestamp por partida).
         if (category === 'jogos' && mode) {
-            await msg.reply('❌ Ainda não guardo histórico de pontuação de jogos por período — /rank jogos só funciona no modo geral.');
+            await msg.reply('❌ O placar de jogos é só anual — use /rank jogos, sem diario/semanal/mensal.');
             return;
         }
 
@@ -2034,35 +2034,44 @@ class CommandHandler {
             return;
         }
 
-        let periodStart = null;
-        if (mode === 'day') {
-            periodStart = new Date();
-            periodStart.setHours(0, 0, 0, 0);
-        } else if (mode === 'week') {
-            periodStart = new Date();
-            const day = periodStart.getDay(); // 0=Dom, 1=Seg, ...
-            const diff = day === 0 ? -6 : 1 - day; // segunda como início da semana
-            periodStart.setDate(periodStart.getDate() + diff);
-            periodStart.setHours(0, 0, 0, 0);
-        } else if (mode === 'month') {
-            periodStart = new Date();
-            periodStart.setDate(1);
-            periodStart.setHours(0, 0, 0, 0);
-        }
-
-        const whereBase = { chatId: chat?.id?._serialized };
-        const statsSource = mode
-            ? prisma.messageStatsBucket
-            : prisma.messageStats;
-
-        if (!statsSource) {
+        if (!prisma.messageStatsBucket) {
             await msg.reply('❌ Estatísticas ainda não estão disponíveis. Rode as migrations e tente novamente.');
             return;
         }
 
-        const where = mode
-            ? { ...whereBase, periodType: mode, periodStart }
-            : whereBase;
+        // Nada no /rank passa de 1º de janeiro: o geral soma os buckets mensais do
+        // ano (message_stats acumula desde sempre) e o semanal soma os diários,
+        // porque o bucket da semana da virada mistura os dois anos.
+        const yearStart = new Date(now.getFullYear(), 0, 1);
+        let periodType = 'month';
+        let periodStart = yearStart;
+        if (mode === 'day') {
+            periodType = 'day';
+            periodStart = new Date(now);
+            periodStart.setHours(0, 0, 0, 0);
+        } else if (mode === 'week') {
+            periodType = 'day';
+            const weekStart = new Date(now);
+            const day = weekStart.getDay(); // 0=Dom, 1=Seg, ...
+            const diff = day === 0 ? -6 : 1 - day; // segunda como início da semana
+            weekStart.setDate(weekStart.getDate() + diff);
+            weekStart.setHours(0, 0, 0, 0);
+            periodStart = weekStart < yearStart ? yearStart : weekStart;
+        } else if (mode === 'month') {
+            periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        }
+
+        const topBy = async (countKey, take) => {
+            const rows = await prisma.messageStatsBucket.groupBy({
+                by: ['authorId'],
+                where: { chatId: chat?.id?._serialized, periodType, periodStart: { gte: periodStart } },
+                _sum: { [countKey]: true },
+                _max: { phone: true },
+                orderBy: { _sum: { [countKey]: 'desc' } },
+                take
+            });
+            return rows.map((r) => ({ authorId: r.authorId, phone: r._max.phone, [countKey]: r._sum[countKey] }));
+        };
 
         await this.logRankCommand(msg, chat, args);
 
@@ -2072,10 +2081,10 @@ class CommandHandler {
 
         const [topMessages, topCommands] = await Promise.all([
             needMessages
-                ? statsSource.findMany({ where, orderBy: { messagesCount: 'desc' }, take: topN })
+                ? topBy('messagesCount', topN)
                 : Promise.resolve([]),
             needCommands
-                ? statsSource.findMany({ where, orderBy: { commandsCount: 'desc' }, take: topN })
+                ? topBy('commandsCount', topN)
                 : Promise.resolve([])
         ]);
 
@@ -2113,7 +2122,7 @@ class CommandHandler {
                 ? `Top ${topN} da semana`
                 : mode === 'month'
                     ? `Top ${topN} do mês`
-                    : `Top ${topN} gerais`;
+                    : `Top ${topN} de ${now.getFullYear()}`;
 
         const sections = [];
         if (needMessages) sections.push(['🏆 *Quem mais fala:*', ...fmt(topMessages, 'messagesCount')]);
@@ -2124,7 +2133,7 @@ class CommandHandler {
                 // Placar único: soma o que a pessoa fez na forca, no xadrez e no letreco.
                 const topGameScores = await prisma.gameScore.groupBy({
                     by: ['authorId'],
-                    where: { chatId: chat?.id?._serialized },
+                    where: { chatId: chat?.id?._serialized, year: now.getFullYear() },
                     _sum: { totalPoints: true, wins: true, draws: true, losses: true },
                     orderBy: { _sum: { totalPoints: 'desc' } },
                     take: topN
@@ -2194,15 +2203,16 @@ class CommandHandler {
     }
 
     async sendGameRank(msg, chat, gameType) {
+        const year = new Date().getFullYear();
         const titles = {
-            xadrez: '♟️ *Xadrez — pontuação*',
-            letreco: '🟩 *Letreco — pontuação*',
-            pokemon: '❓ *Quem é esse Pokémon? — pontuação*'
+            xadrez: `♟️ *Xadrez — pontuação de ${year}*`,
+            letreco: `🟩 *Letreco — pontuação de ${year}*`,
+            pokemon: `❓ *Quem é esse Pokémon? — pontuação de ${year}*`
         };
         const emptyMessages = {
-            xadrez: '♟️ Ninguém pontuou no xadrez neste grupo ainda. Use */xadrez* para abrir uma partida.',
-            letreco: '🟩 Ninguém pontuou no letreco neste grupo ainda. Use */letreco* para começar uma partida.',
-            pokemon: '❓ Ninguém acertou nenhum Pokémon neste grupo ainda. Use */pokemon* para começar uma partida.'
+            xadrez: '♟️ Ninguém pontuou no xadrez neste grupo este ano. Use */xadrez* para abrir uma partida.',
+            letreco: '🟩 Ninguém pontuou no letreco neste grupo este ano. Use */letreco* para começar uma partida.',
+            pokemon: '❓ Ninguém acertou nenhum Pokémon neste grupo este ano. Use */pokemon* para começar uma partida.'
         };
         const footers = {
             xadrez: '_Vitória vale 30 pontos, empate 15. Partidas com menos de 10 lances não contam._',
@@ -2212,13 +2222,13 @@ class CommandHandler {
 
         try {
             const scores = await prisma.gameScore.findMany({
-                where: { chatId: chat?.id?._serialized, gameType },
+                where: { chatId: chat?.id?._serialized, gameType, year },
                 orderBy: { totalPoints: 'desc' },
                 take: 5
             });
 
             if (!scores.length) {
-                await msg.reply(emptyMessages[gameType] || `🎮 Ninguém pontuou em ${gameType} neste grupo ainda.`);
+                await msg.reply(emptyMessages[gameType] || `🎮 Ninguém pontuou em ${gameType} neste grupo este ano.`);
                 return;
             }
 

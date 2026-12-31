@@ -172,8 +172,13 @@ Games follow a shared pattern: in-memory `Map` keyed by `chatId`, write-through 
 restart rehydrates via `loadActiveGames()`, and player input arrives as a **reply to the bot's last
 round message** (matched against `roundMessageIds`) rather than as a command. Non-command messages
 reach them from the `if (!isCommand)` block in `index.js`. Aggregate points for every game live in
-`game_scores`, keyed by `gameType` (`forca`, `xadrez`, `letreco`, `pokemon`) — the 🎮 section of `/rank` groups
+`game_scores`, keyed by `gameType` (`forca`, `xadrez`, `letreco`, `pokemon`) and `year` — the 🎮 section of `/rank` groups
 by `authorId` without filtering `gameType`, so a new game shows up there for free.
+
+`/rank` only ever shows the current year, so everyone restarts from zero on January 1st and past years
+stay in the database. Games filter `game_scores.year`; messages/commands sum the `month` rows of
+`message_stats_buckets` since January 1st (`message_stats` is the all-time counter, not used by `/rank`),
+and `/rank semanal` sums `day` rows because the week bucket straddles the turn of the year.
 
 `/forca` and `/letreco` share their answer banks (`dictionary`, `movies`, `countries`, `animals`) and
 the end-of-game reveal in `games/answerInfo.js`. `/forca` also has a `pokemon` mode (`/forca pokemon [1-9]`,

@@ -435,15 +435,17 @@ class PokemonGame {
 
     // Só o vencedor pontua: os chutes errados não valem nada.
     async saveScore(game, winnerId, points) {
+        const year = new Date().getFullYear(); // o placar do /rank recomeça a cada ano
         try {
             await prisma.gameScore.upsert({
                 where: {
-                    chatId_authorId_gameType: { chatId: game.chatId, authorId: winnerId, gameType: 'pokemon' }
+                    chatId_authorId_gameType_year: { chatId: game.chatId, authorId: winnerId, gameType: 'pokemon', year }
                 },
                 create: {
                     chatId: game.chatId,
                     authorId: winnerId,
                     gameType: 'pokemon',
+                    year,
                     totalPoints: points,
                     wins: 1,
                     matchesPlayed: 1

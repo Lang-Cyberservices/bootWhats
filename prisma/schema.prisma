@@ -357,6 +357,7 @@ model GameScore {
   chatId        String   @db.VarChar(255)
   authorId      String   @db.VarChar(255)
   gameType      String   @db.VarChar(50)
+  year          Int
   totalPoints   Int      @default(0)
   wins          Int      @default(0)
   draws         Int      @default(0)
@@ -364,7 +365,7 @@ model GameScore {
   matchesPlayed Int      @default(0)
   updatedAt     DateTime @updatedAt
 
-  @@unique([chatId, authorId, gameType])
+  @@unique([chatId, authorId, gameType, year])
   @@map("game_scores")
 }
 
