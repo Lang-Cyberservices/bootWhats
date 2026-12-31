@@ -71,13 +71,13 @@ class AgeService {
             }
         });
 
-        await msg.reply('🏺 Vou te chamar no privado com um link só seu. Responda 5 perguntas sobre a sua infância e eu conto aqui no grupo quantos anos você tem.');
+        await msg.reply('🏺 Vou te chamar no privado com um link só seu. Responda 5 perguntas e eu conto aqui no grupo quantos anos você tem.');
 
         const siteUrl = (process.env.SITE_URL || DEFAULT_SITE_URL).trim().replace(/\/+$/, '');
         const text = [
             '🏺 *Quantos anos você tem?*',
             '',
-            'Responda 5 perguntas sobre a sua infância e eu adivinho:',
+            'Responda 5 perguntas e eu adivinho:',
             `${siteUrl}/sua-idade?t=${token}`,
             '',
             '⏳ O link é só seu, vale por 2 horas e só registra uma vez. O resultado vai para o grupo.',

@@ -929,7 +929,7 @@
                         <li><code>/minhaidade</code> — recebe no privado um link só seu, ou vê a idade já registrada.</li>
                     </ul>
                     <h3>Detalhes</h3>
-                    <p>No link, responda 5 perguntas sobre a sua infância. O Diogenes calcula a idade, registra e avisa no grupo em que você pediu. O link vale por <strong>2 horas</strong> e só registra uma vez.</p>
+                    <p>No link, responda 5 perguntas. O Diogenes calcula a idade, registra e avisa no grupo em que você pediu. O link vale por <strong>2 horas</strong> e só registra uma vez.</p>
                     <p>Não dá para jogar de novo: depois do registro, o comando mostra a sua idade, que ganha um ano a cada aniversário do registro.</p>
                     <h3>Exemplos</h3>
                     <div class="examples">
@@ -945,7 +945,7 @@
     <section id="brincadeiras">
         <h2>Brincadeiras</h2>
         <div class="sobre">
-            <p class="prompt">/minhaidade — digite no grupo, responda 5 perguntas sobre a sua infância e o Diogenes adivinha quantos anos você tem.</p>
+            <p class="prompt">/minhaidade — digite no grupo, responda 5 perguntas e o Diogenes adivinha quantos anos você tem.</p>
         </div>
     </section>
 

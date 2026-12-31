@@ -385,7 +385,7 @@ There is no redo: to let someone play again, delete their `user_ages` row. `AgeS
 comment, never the `pistas`, which give away the answers. The three failed sends that make it give up
 are logged as `AGE_ANNOUNCE_FAILED`. Dates are UTC on both sides (`UTC_TIMESTAMP(3)` in PHP).
 
-The page: 5 questions about childhood drawn from
+The page: 5 questions about childhood and present-day habits drawn from
 `age_questions` (managed at `?route=age-questions`), free-text answers, and Gemini estimates the
 visitor's age and teases them. `AgeQuizController` serves both sides on the same path — GET draws
 5 + 2 spares (for "trocar pergunta") and stores their ids in the PHP session; POST takes JSON,

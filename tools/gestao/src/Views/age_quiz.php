@@ -17,9 +17,9 @@ $quizData = [
     <meta charset="utf-8">
     <title>Sua idade — Diogenes</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Responda 5 perguntas sobre a sua infância e o Diogenes adivinha a sua idade.">
+    <meta name="description" content="Responda 5 perguntas e o Diogenes adivinha a sua idade.">
     <meta property="og:title" content="Quantos anos você tem? O Diogenes adivinha.">
-    <meta property="og:description" content="Responda 5 perguntas sobre a sua infância e descubra.">
+    <meta property="og:description" content="Responda 5 perguntas e descubra.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
@@ -270,7 +270,7 @@ $quizData = [
         <img src="/img/diogenes.jpg" alt="Diogenes">
         <div>
             <h1>Quantos anos voce tem?</h1>
-            <p class="tagline">Responda <?= $questionsPerGame ?> perguntas sobre a sua infância e o Diogenes adivinha.</p>
+            <p class="tagline">Responda <?= $questionsPerGame ?> perguntas e o Diogenes adivinha.</p>
         </div>
     </header>
 
